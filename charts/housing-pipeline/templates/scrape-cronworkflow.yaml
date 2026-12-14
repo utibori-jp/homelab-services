@@ -1,0 +1,86 @@
+# One pass over every enabled search, once a day. The searches themselves are
+# on the volume (searches/searches.yaml), edited through the MCP server.
+#
+# No retries anywhere. A failed day is cheaper than hitting the site twice;
+# runs/ records what went wrong and the next morning tries again.
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: housing-scrape
+  namespace: housing
+spec:
+  schedules:
+    - {{ .Values.scrape.schedule | quote }}
+  timezone: {{ .Values.scrape.timezone | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  workflowSpec:
+    arguments:
+      parameters:
+        # Empty means today in JST. To redo a day by hand:
+        #   argo submit --from cronwf/housing-scrape -n housing -p date=2026-12-14
+        # Rebuilding snapshots from raw HTML without fetching is
+        #   argo submit --from cronwf/housing-scrape -n housing --entrypoint reparse -p from=... -p to=...
+        - name: date
+          value: ""
+        - name: from
+          value: ""
+        - name: to
+          value: ""
+    serviceAccountName: argo-workflow
+    entrypoint: scrape
+    activeDeadlineSeconds: 3600
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 100
+      fsGroup: 100
+    volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: {{ .Values.dataPvc }}
+      - name: tmp
+        emptyDir: {}
+    templates:
+      - name: scrape
+        container:
+          image: {{ .Values.image }}
+          command: [sh, -c]
+          # --date only when one was given, so the default stays "today".
+          args:
+            - exec housing-watch scrape ${DATE:+--date "$DATE"}
+          env:
+            - name: DATE
+              value: "{{`{{workflow.parameters.date}}`}}"
+            - name: HOUSING_DATA_DIR
+              value: /data
+            - name: HOUSING_SEARCHES
+              value: /data/searches/searches.yaml
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+
+      - name: reparse
+        container:
+          image: {{ .Values.image }}
+          args: ["reparse", "--from", "{{`{{workflow.parameters.from}}`}}", "--to", "{{`{{workflow.parameters.to}}`}}"]
+          env:
+            - name: HOUSING_DATA_DIR
+              value: /data
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp

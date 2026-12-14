@@ -1,0 +1,23 @@
+# The daily scrape. Namespace and volume come from the housing Application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: housing-pipeline
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/utibori-jp/homelab-services.git
+    path: charts/housing-pipeline
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: housing
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

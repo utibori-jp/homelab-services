@@ -1,0 +1,17 @@
+# Built from github.com/utibori-jp/housing-watch. Bump here and in
+# charts/housing-mcp after tagging vX.Y.Z over there.
+image: ghcr.io/utibori-jp/housing-watch:v0.1.0
+
+scrape:
+  schedule: "0 6 * * *"
+  timezone: Asia/Tokyo
+
+# From the housing Application.
+dataPvc: housing-data
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
