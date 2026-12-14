@@ -1,0 +1,6 @@
+# Shared by housing-pipeline and housing-mcp. Declared here so it outlives
+# either of them.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: housing

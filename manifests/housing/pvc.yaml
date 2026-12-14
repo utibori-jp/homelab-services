@@ -1,0 +1,20 @@
+# Parquet, raw HTML and the saved searches. Kept out of both workload charts
+# so rebuilding one of them cannot take the data with it. The searches live
+# only here (never in git, since the URLs say where I'm looking), so this is
+# the one claim in the namespace that cannot be regenerated.
+#
+# ReadWriteMany because the daily job writes while the MCP server stays up.
+# storageClassName is spelled out: both local-path and longhorn carry the
+# default mark.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: housing-data
+  namespace: housing
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 2Gi

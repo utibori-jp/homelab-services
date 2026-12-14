@@ -1,0 +1,26 @@
+# Owns the housing namespace and its data volume. The job and the MCP server
+# get their own Applications pointing at the same namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: housing
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/utibori-jp/homelab-services.git
+    path: manifests/housing
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: housing
+  syncPolicy:
+    automated:
+      # No prune here. Losing the claim loses the saved searches.
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
