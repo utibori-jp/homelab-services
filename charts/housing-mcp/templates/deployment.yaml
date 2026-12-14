@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: housing-mcp
+  namespace: housing
+spec:
+  # One replica: it is the only writer of searches/searches.yaml, and the
+  # file is replaced by rename rather than locked.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: housing-mcp
+  template:
+    metadata:
+      labels:
+        app: housing-mcp
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 100
+        fsGroup: 100
+      initContainers:
+        # Rewrites catalog.duckdb (views only) so a new image's view
+        # definitions take effect, and creates searches/ as uid 1000 before
+        # the server mounts it by subPath. Runs before the server holds the
+        # file open.
+        - name: init-catalog
+          image: {{ .Values.image }}
+          args: ["init-catalog"]
+          env:
+            - name: HOUSING_DATA_DIR
+              value: /data
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: mcp
+          image: {{ .Values.image }}
+          args: ["serve-mcp", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+          env:
+            - name: HOUSING_DATA_DIR
+              value: /data
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            # Everything read-only, so a query cannot write the parquet or
+            # the catalog whatever DuckDB lets through.
+            - name: data
+              mountPath: /data
+              readOnly: true
+            # Except the saved searches, which the add/disable tools edit.
+            - name: data
+              mountPath: /data/searches
+              subPath: searches
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 30
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.dataPvc }}
+        - name: tmp
+          emptyDir: {}

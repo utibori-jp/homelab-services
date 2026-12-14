@@ -1,0 +1,24 @@
+# Read-only SQL over the listings, plus the tools that edit saved searches.
+# Namespace and volume come from the housing Application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: housing-mcp
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/utibori-jp/homelab-services.git
+    path: charts/housing-mcp
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: housing
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
