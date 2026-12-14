@@ -29,7 +29,7 @@ spec:
           value: ""
     serviceAccountName: argo-workflow
     entrypoint: scrape
-    activeDeadlineSeconds: 3600
+    activeDeadlineSeconds: {{ .Values.scrape.activeDeadlineSeconds }}
     securityContext:
       runAsNonRoot: true
       runAsUser: 1000
@@ -56,6 +56,8 @@ spec:
               value: /data
             - name: HOUSING_SEARCHES
               value: /data/searches/searches.yaml
+            - name: HOUSING_REQUEST_BUDGET
+              value: "{{ .Values.scrape.requestBudget }}"
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           securityContext:

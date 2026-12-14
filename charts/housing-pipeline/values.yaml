@@ -1,10 +1,16 @@
 # Built from github.com/utibori-jp/housing-watch. Bump here and in
 # charts/housing-mcp after tagging vX.Y.Z over there.
-image: ghcr.io/utibori-jp/housing-watch:v0.2.0
+image: ghcr.io/utibori-jp/housing-watch:v0.3.0
 
 scrape:
   schedule: "0 6 * * *"
   timezone: Asia/Tokyo
+  # Requests per run, list pages and detail pages together. At 3 to 6 seconds
+  # each, 800 is about an hour. Detail pages the budget does not reach wait
+  # for the next morning.
+  requestBudget: 800
+  # Room for the budget plus backoff retries.
+  activeDeadlineSeconds: 14400
 
 # From the housing Application.
 dataPvc: housing-data
