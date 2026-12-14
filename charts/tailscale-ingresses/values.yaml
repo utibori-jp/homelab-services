@@ -49,3 +49,12 @@ ingresses:
     service:
       name: grafana
       port: 80
+
+  # MCP over streamable HTTP at /mcp. No login, the same as the other UIs
+  # here; the tailnet is the boundary.
+  housingMcp:
+    hostname: housing-mcp
+    namespace: housing
+    service:
+      name: housing-mcp
+      port: 8000
