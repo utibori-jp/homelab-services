@@ -1,6 +1,6 @@
 # Built from github.com/utibori-jp/housing-watch. Bump here and in
 # charts/housing-mcp after tagging vX.Y.Z over there.
-image: ghcr.io/utibori-jp/housing-watch:v0.3.2
+image: ghcr.io/utibori-jp/housing-watch:v0.3.3
 
 scrape:
   schedule: "0 6 * * *"
