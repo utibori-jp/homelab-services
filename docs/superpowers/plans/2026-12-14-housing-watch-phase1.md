@@ -332,3 +332,54 @@ def test_reparse_rebuilds_from_raw(tmp_path): ...     # raw だけ置いて repa
 - [ ] Step 4: `max_pages: 2` で `scrape` を本番どおりに1回流す。`data/snapshots/dt=<今日>/<id>.parquet` ができることと、`duckdb -c "select count(*), count(distinct listing_id) from 'data/snapshots/**/*.parquet'"` で2つの数が一致することを確認する
 - [ ] Step 5: 同じコマンドをもう一度流し、件数が増えていないことを確認する
 - [ ] Step 6: 直した点があればコミット `fix(sources/suumo): match selectors to live markup`
+
+## Phase 2 と 3
+
+Phase 1 の Task 9 が通ってから着手する。外に出る操作 (GitHub リポジトリの作成、push、homelab-services の main への push) はそれぞれ持ち主に確認してから行う。
+
+### Task 10: catalog と MCP サーバー (housing-watch)
+
+Files:
+- Create: `src/housing_watch/catalog.py`, `src/housing_watch/searches_store.py`, `src/housing_watch/mcp_server.py`
+- Test: `tests/test_catalog.py`, `tests/test_searches_store.py`, `tests/test_mcp_tools.py`
+
+Interfaces:
+- Produces:
+  - `init_catalog(data_dir: Path) -> Path`。VIEW `snapshots`、`latest`、`room_history`、`events`、`runs` と COMMENT を作る。中身は元の仕様書 5.3 どおり。`gone` が成約とは限らないことを COMMENT に書く
+  - `SearchStore(dir: Path)`。メソッドは `list() -> list[Search]`、`add(id, name, url, max_pages=20) -> Search`、`set_enabled(id, enabled: bool) -> Search`。書き込みは tmp から rename し、変更ごとに `changes.jsonl` へ1行追記する
+  - `run_query(db_path: Path, sql: str, max_rows: int = 500) -> dict` (`columns`、`rows`、`truncated`)
+  - `describe(db_path: Path) -> str`
+  - MCP ツールは `query`、`describe`、`list_searches`、`add_search`、`preview_search`、`disable_search`、`enable_search`。サーバーは公式 SDK の FastMCP で、streamable HTTP の `/mcp` に出す
+  - preview の上限は1日 20 回。回数は `searches/preview-count.json` に数える
+- テストの要点:
+  - 2日分の合成 snapshots で events に new、gone、price_down が出る
+  - 同じ room_key に掲載が2つあると、latest は安い方を代表にして listing_count が 2 になる
+  - `run_query` に `CREATE TABLE`、`INSERT`、`COPY (select 1) TO 'x.csv'` を流すと失敗する (read_only 接続で `enable_external_access` を切る。read_parquet は VIEW 定義側にあるので、切る前に VIEW を参照できるか確認する。参照できない場合は、マウントの readOnly だけで COPY を防ぐ)
+  - `add_search` は `sort=` 入りの URL、重複した id、パターン外の id を拒否する
+- コミット `feat(mcp): add catalog views and mcp server`
+
+### Task 11: イメージと CI (housing-watch)
+
+- `Dockerfile` は cowrie-honeypot/analytics と同じ形にする。python:3.12-slim、uid 1000 / gid 100、`ENTRYPOINT ["housing-watch"]`。サブコマンドに `serve-mcp` と `init-catalog` を足す
+- `.github/workflows/image.yml` も analytics-image.yml と同じ形。タグ `v*` で `ghcr.io/utibori-jp/housing-watch:vX.Y.Z`、main で `edge`
+- 持ち主に確認してから `gh repo create utibori-jp/housing-watch --public`、push、`v0.1.0` タグを打つ。ghcr のパッケージを public にするのは持ち主が UI で行う
+- コミット `ci(.github/workflows): build and push image`
+
+### Task 12: homelab-services 側
+
+- `manifests/housing/` (namespace、PVC housing-data: longhorn、RWX、2Gi)、`apps/housing.yaml`
+- `charts/housing-pipeline/` に CronWorkflow `housing-scrape`。設計書の CronWorkflow 節どおり
+- `charts/housing-mcp/` に Deployment (replicas 1、initContainer で init-catalog、`/data` を readOnly、`/data/searches` を subPath で書き込み可) と Service (port 8000)
+- `charts/tailscale-ingresses/` に `housing-mcp` の Ingress と values
+- `apps/housing-pipeline.yaml`、`apps/housing-mcp.yaml`、`apps/kustomization.yaml`、`apps/argo-workflows.yaml` の workflowNamespaces に `housing`
+- `docs/housing-queries.md`。地名と予算は書かない
+- 検証: 各 chart を `helm template` で描画でき、`kubectl kustomize apps` が通る
+- 持ち主に確認してから push。コミットはファイル群ごとに分ける (`feat(apps/housing)`、`feat(charts/housing-pipeline)` など)
+
+### Task 13: クラスタでの受け入れ
+
+- Argo CD で housing、housing-pipeline、housing-mcp が Synced / Healthy
+- `claude mcp add --transport http housing https://housing-mcp.tail078c12.ts.net/mcp`
+- `add_search` で検索を1本登録し、`argo submit --from cronwf/housing-scrape -n housing` で手動実行が成功する。同日にもう一度流して行が増えない
+- MCP 経由で `SELECT count(*) FROM latest` が返る。`CREATE` と `INSERT` は失敗する
+- 翌朝の定時実行でパーティションができている。2日目以降に events に new / gone が出る
