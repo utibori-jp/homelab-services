@@ -1,0 +1,61 @@
+# Past sale prices from MLIT's 不動産情報ライブラリ, once a month. Quarters
+# already on disk are skipped except the latest four, so after the first run
+# this is about 64 requests.
+#
+# The API key comes from the reinfolib-api-key secret (manifests/housing). The
+# reference is optional: without the secret the job starts, logs that it has
+# no key, and succeeds without fetching anything.
+apiVersion: argoproj.io/v1alpha1
+kind: CronWorkflow
+metadata:
+  name: housing-trades
+  namespace: housing
+spec:
+  schedules:
+    - {{ .Values.trades.schedule | quote }}
+  timezone: {{ .Values.scrape.timezone | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  workflowSpec:
+    serviceAccountName: argo-workflow
+    entrypoint: trades
+    activeDeadlineSeconds: {{ .Values.trades.activeDeadlineSeconds }}
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 100
+      fsGroup: 100
+    volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: {{ .Values.dataPvc }}
+      - name: tmp
+        emptyDir: {}
+    templates:
+      - name: trades
+        container:
+          image: {{ .Values.image }}
+          args: ["trades"]
+          env:
+            - name: HOUSING_DATA_DIR
+              value: /data
+            - name: HOUSING_TRADE_CITIES
+              value: {{ join "," .Values.trades.cities | quote }}
+            - name: HOUSING_TRADE_YEARS
+              value: "{{ .Values.trades.years }}"
+            - name: HOUSING_REINFOLIB_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: reinfolib-api-key
+                  key: api-key
+                  optional: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp

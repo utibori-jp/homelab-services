@@ -76,6 +76,42 @@ FROM runs ORDER BY started_at DESC LIMIT 20;
 
 `gone` は検索結果から消えたという意味で、成約とは限らない。max_pages での打ち切りや、その日の取得失敗でも出る。失敗した日は `runs` に `failed` が残っている。
 
+駅ごとの在庫の厚み。売買の件数は不動産情報ライブラリの過去5年分で、家賃ではなく売買価格。ファミリー向け分譲 (45㎡以上・2部屋以上) の売買が多い駅ほど、分譲賃貸として貸しに出る部屋も多いという目安:
+
+```sql
+SELECT station, family_trades, family_trades_last_4q, family_median_price_yen,
+       rooms_listed_now, rooms_seen, median_effective_monthly_yen
+FROM station_supply
+ORDER BY family_trades DESC NULLS LAST;
+```
+
+駅の割り当ては SUUMO で見た部屋の住所から作るので、部屋を一度も見ていない地区は駅に結びつかない。地区そのものは `trade_districts` で全部見える。
+
+分譲賃貸の部屋だけ:
+
+```sql
+SELECT building_name, layout, area_sqm, effective_monthly_yen, url
+FROM latest WHERE list_contains(features, '分譲賃貸');
+```
+
+## 不動産情報ライブラリの API キー
+
+`housing-trades` は月1回 (20日 03:00) 動く。キーがなければ何もせずに成功する。キーは国交省の不動産情報ライブラリで利用申請して発行してもらう。
+
+キーを SealedSecret にするには、手元の Git Bash で次を実行する。キーは画面に出ず、ssh の標準入力で `home-lab-1` に渡って、出てくるのは暗号文だけ:
+
+```
+read -rsp "API key: " K; echo
+printf %s "$K" | ssh master 'sudo kubectl create secret generic reinfolib-api-key -n housing \
+    --from-file=api-key=/dev/stdin --dry-run=client -o yaml \
+  | sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubeseal \
+    --controller-namespace kube-system --controller-name sealed-secrets-controller -o yaml' \
+  > manifests/housing/reinfolib-api-key-sealedsecret.yaml
+unset K
+```
+
+できたファイルを commit すれば `housing` Application が入れる。初回は手で流す (下の「手で動かす」と同じ手順で `housing-trades` を使う)。16区市 × 20四半期で320リクエスト、11分くらい。
+
 ## 手で動かす
 
 クラスタに argo CLI は入っていないので、CronWorkflow の `spec.workflowSpec` をそのまま Workflow に包んで `kubectl create` する。reparse は `entrypoint` を `reparse` に、`arguments` の `from` と `to` を日付にする。

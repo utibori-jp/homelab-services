@@ -1,5 +1,5 @@
 # Same image as charts/housing-pipeline. Bump both together.
-image: ghcr.io/utibori-jp/housing-watch:v0.3.3
+image: ghcr.io/utibori-jp/housing-watch:v0.4.0
 
 dataPvc: housing-data
 
